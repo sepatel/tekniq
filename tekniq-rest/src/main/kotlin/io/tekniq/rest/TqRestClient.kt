@@ -24,7 +24,8 @@ open class TqRestClient(
     val mapper: ObjectMapper = defaultMapper,
     val allowSelfSigned: Boolean = false,
     connectTimeout: Duration = Duration.ofSeconds(10),
-    version: HttpClient.Version? = null
+    version: HttpClient.Version? = null,
+    sslContext: SSLContext? = null,
 ) {
     companion object {
         private val defaultMapper: ObjectMapper = ObjectMapper()
@@ -49,7 +50,16 @@ open class TqRestClient(
 
     private val client = HttpClient.newBuilder()
         .connectTimeout(connectTimeout)
-        .let { if (allowSelfSigned) it.sslContext(ctx) else it }
+        .let {
+            when {
+                sslContext != null -> {
+                    require(!allowSelfSigned) { "sslContext and allowSelfSigned are mutually exclusive" }
+                    it.sslContext(sslContext)
+                }
+                allowSelfSigned -> it.sslContext(ctx)
+                else -> it
+            }
+        }
         .let { if (version != null) it.version(version) else it }
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build()
