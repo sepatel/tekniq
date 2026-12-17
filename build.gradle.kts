@@ -4,6 +4,13 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 fun prop(key: String) = properties[key]?.toString()
 
+fun declaredVersion(): String =
+    File(rootDir, "gradle.properties").readLines()
+        .firstOrNull { it.startsWith("version=") }
+        ?.substringAfter("=")
+        ?.trim()
+        ?: version.toString()
+
 buildscript {
     dependencies {
         classpath("org.jetbrains.kotlin", "kotlin-gradle-plugin", properties["kotlin_version"].toString())
@@ -68,8 +75,72 @@ jreleaser {
 
 tasks {
     val modules = listOf("tekniq-core", "tekniq-cache", "tekniq-jdbc", "tekniq-rest")
+
+    val updateReadmeVersions by registering {
+        group = "documentation"
+        description = "Rewrite the version in every README dependency snippet to the declared version. Release versions only."
+        doLast {
+            val releaseVersion = declaredVersion()
+            check(!releaseVersion.endsWith("-SNAPSHOT")) {
+                "updateReadmeVersions needs a release version, but gradle.properties declares $releaseVersion. " +
+                    "Run it through the release task instead."
+            }
+            val readme = rootProject.file("README.md")
+            val text = readme.readText()
+            val mavenPattern = Regex("""(<artifactId>tekniq-(?:core|cache|jdbc|rest)</artifactId>\s*<version>)[^<]+(</version>)""")
+            val gradlePattern = Regex("""(io\.tekniq:tekniq-(?:core|cache|jdbc|rest):)[^"]+""")
+            val mavenCount = mavenPattern.findAll(text).count()
+            val gradleCount = gradlePattern.findAll(text).count()
+            check(mavenCount == 4 && gradleCount == 4) {
+                "Expected 4 Maven and 4 Gradle snippets in README.md, found $mavenCount and $gradleCount."
+            }
+            val updated = gradlePattern.replace(
+                mavenPattern.replace(text) { "${it.groupValues[1]}$releaseVersion${it.groupValues[2]}" }
+            ) { "${it.groupValues[1]}$releaseVersion" }
+            if (updated != text) readme.writeText(updated)
+        }
+    }
+
+    val verifyReadmeVersions by registering {
+        group = "documentation"
+        description = "Fail when a README dependency snippet does not carry the latest released version."
+        doLast {
+            val currentVersion = declaredVersion()
+            val expected = if (currentVersion.endsWith("-SNAPSHOT")) {
+                val process = ProcessBuilder("git", "describe", "--tags", "--abbrev=0")
+                    .apply {
+                        directory(rootDir)
+                        redirectErrorStream(true)
+                    }.start()
+                val output = process.inputStream.bufferedReader().readText().trim()
+                check(process.waitFor() == 0) { "git describe failed: $output" }
+                output
+            } else {
+                currentVersion
+            }
+            check(expected.isNotBlank()) { "Could not determine the latest released version from git tags." }
+            val text = rootProject.file("README.md").readText()
+            val snippets =
+                Regex("""<artifactId>(tekniq-\w+)</artifactId>\s*<version>([^<]+)</version>""").findAll(text)
+                    .map { "Maven ${it.groupValues[1]}" to it.groupValues[2] }.toList() +
+                    Regex("""implementation "io\.tekniq:(tekniq-\w+):([^"]+)"""").findAll(text)
+                        .map { "Gradle ${it.groupValues[1]}" to it.groupValues[2] }.toList()
+            check(snippets.size == 8) { "Expected 8 dependency snippets in README.md, found ${snippets.size}." }
+            val mismatches = snippets.filter { it.second != expected }
+            check(mismatches.isEmpty()) {
+                "README.md versions do not match $expected:\n" +
+                    mismatches.joinToString("\n") { "  ${it.first} has ${it.second}" }
+            }
+        }
+    }
+
     "beforeReleaseBuild" {
+        dependsOn(updateReadmeVersions)
         modules.forEach { dependsOn(":$it:test") }
+    }
+
+    named("check") {
+        dependsOn(verifyReadmeVersions)
     }
 
     named("jreleaserDeploy") {
