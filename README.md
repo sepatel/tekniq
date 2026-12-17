@@ -10,7 +10,7 @@ configurations, tracking tools, and more.
 **Gradle**
 
 ```
-implementation "io.tekniq:tekniq-core:0.+"
+implementation "io.tekniq:tekniq-core:0.22.5"
 ```
 
 **Maven Dependency**
@@ -31,7 +31,7 @@ advanced loading cache implementation.
 **Gradle**
 
 ```
-implementation "io.tekniq:tekniq-cache:0.+"
+implementation "io.tekniq:tekniq-cache:0.22.5"
 ```
 
 **Maven Dependency**
@@ -52,7 +52,7 @@ APIs with the kotlin idiom supported. Does not require overhead of object mappin
 **Gradle**
 
 ```
-implementation "io.tekniq:tekniq-jdbc:0.+"
+implementation "io.tekniq:tekniq-jdbc:0.22.5"
 ```
 
 **Maven Dependency**
@@ -72,7 +72,7 @@ A tool utilizing jackson-mapper for making RESTful calls to web services.
 **Gradle**
 
 ```
-implementation "io.tekniq:tekniq-rest:0.+"
+implementation "io.tekniq:tekniq-rest:0.22.5"
 ```
 
 **Maven Dependency**
